@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
     "test": "tsx --test src/services/auth/authorization.test.ts src/services/auth/credentials.test.ts src/services/catalog/product-record.test.ts src/services/catalog/product-image.test.ts src/services/catalog/product-translation.test.ts src/services/videos/video-record.test.ts src/services/staff/staff-record.test.ts src/services/auth/password-reset.test.ts src/services/lucky-wheel/wheel-rules.test.ts src/services/venue/venue-contact.test.ts src/services/tooth-fairy/tooth-draw.test.ts src/services/clinic-visuals/clinic-visuals.test.ts",
+    "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "provision:krissdent": "tsx tools/provision-krissdent.ts",
