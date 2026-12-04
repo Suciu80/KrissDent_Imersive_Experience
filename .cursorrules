@@ -1,0 +1,49 @@
+# KrissDent Imersive Experience — reguli pentru Cursor / Antigravity
+
+Platformă bilingvă (RO/EN) pentru clinica stomatologică KrissDent (Sector 6, București), pornită din `Csiki Digital Experience`.
+Fondator & decident final: Cristian Suciu (Spiritual Hub LLC). Planul de lucru: `AGENT_TASKS.md`. Citește-l întâi.
+
+## 1. ZERO COSTURI (regulă absolută)
+- Folosește DOAR pachete gratuite / open-source și stack-ul existent (Next.js 16, React 19, Tailwind 4, Prisma 7 + PostgreSQL local, argon2, sharp, qrcode).
+- NU adăuga servicii, API-uri, SDK-uri, agenți sau hosting care cer card, abonament sau API key plătit (Google Translate/Maps API, Twilio, SendGrid etc.).
+- Dacă un pas cere bani sau card: OPREȘTE-TE, scrie în `AGENT_TASKS.md` secțiunea „De aprobat de Cristian” și alege varianta gratuită.
+- Dependențe noi permise doar dacă sunt MIT/Apache/BSD, fără cont și fără cheie. Anunță-le în commit (ex.: `motion` pentru animații).
+
+## 2. Design: Luxury Medical & Calm
+- Paletă: alb pur `#FFFFFF`, turcoaz medical `#0D9488` (`teal`), accente aurii discrete `#D4AF37` (`gold`). Text pe alb: `foreground` `#0F2A2A`, `muted` `#4B6B69`; pentru TEXT auriu folosește `amber` `#8A6D1A` (contrast AA), nu `#D4AF37`.
+- Atmosferă liniștitoare: mult spațiu alb, colțuri rotunjite, umbre fine turcoaz, fără clișee (fără roșu agresiv, fără sângele/seringi, fără „zâmbete de stoc”).
+- Fonturi: `font-display` (Cormorant Garamond) pentru titluri, Geist pentru text. Tokenuri în `src/app/globals.css`; culorile brandului în `src/configuration/brand.ts`.
+- Animațiile respectă `prefers-reduced-motion`. Zone de atingere ≥ 44px. Contrast WCAG AA. Fiecare element interactiv are etichetă (aria) și focus vizibil.
+- Mobile-first: majoritatea pacienților deschid site-ul de pe telefon (QR din cabinet).
+
+## 3. Bilingv RO/EN (complet)
+- Limbi publice: `ro` (implicit) și `en`. Selector RO / EN în header. Preferința: `?lang=` + localStorage (`useLocalePreference`).
+- ORICE text vizibil trece prin `src/content/krissdent-copy.ts` (UI) sau `src/content/krissdent-clinic.ts` (date clinică, tratamente, medici, ghiduri). Niciun text hardcodat în componente.
+- Fiecare cheie există în ambele limbi, tradusă profesional (ton cald, clar, fără jargon). Nu folosi traducere automată plătită.
+- Admin-ul păstrează temporar 4 limbi în baza de date (`ro/en/hu/it`, moștenite din Csiki); publicul folosește doar `ro/en`. Completează doar `ro` și `en`.
+
+## 4. Date reale, fără texte demonstrative
+- Sursa adevărului: `src/content/krissdent-clinic.ts` (preluat de pe krissdent.ro). NU inventa servicii, prețuri, titluri medicale, recenzii sau cifre.
+- Poza echipei este neetichetată: nu lega nume de chipuri. Numele medicilor apar separat, în listă.
+- Telefon, adresă, program, Facebook se pot suprascrie din `/admin/contact`; valorile din cod sunt doar fallback.
+
+## 5. „Gura Zânei Măseluță” (jocul vedetă)
+- Regulile pure sunt în `src/services/tooth-fairy/tooth-draw.ts` (testate). Acțiunea server: `src/app/(public)/tooth-action.ts`. UI: `src/components/krissdent/tooth-fairy-mouth.tsx`.
+- Clientul trimite DOAR contactul și indexul dintelui. Premiul, stocul, șansa și codul se decid pe server, într-o singură tranzacție.
+- 1 încercare/zi per email/telefon: cheia unică `(venueId, contactKey, dayKey)` în `ToothAttempt`. Se stochează doar hash-ul contactului, NICIODATĂ emailul/telefonul în clar.
+- Premiile, stocurile și ponderile vin din `WheelPrize` (se editează în `/admin/lucky-wheel`). Șansa totală de câștig se editează în `/admin/lucky-wheel` (tabel `ToothSetting`; implicit `DEFAULT_WIN_BPS` = 30%). Codurile se validează la recepție în `/admin/revendicari`.
+- Dinte necâștigător: carie simpatică + mesaj prietenos. Dinte câștigător: aur/turcoaz, particule, premiu + cod unic `KD-XXXX-XXXX`.
+
+## 6. Securitate și date personale
+- Autorizare doar pe server (`assertAuthorized` / `principalFromSession`). Nu te baza pe verificări din client.
+- Nu comite `.env*` (în afară de `.env.example`), parole, hash-uri sau `AUTH_SECRET`. Nu loga date personale.
+- Rolul `VENUE_ADMIN` (Cristina) editează conținutul clinicii; `SUPER_ADMIN` (Cristian) rămâne proprietarul platformei. Nu extinde drepturile lui `VENUE_ADMIN`.
+- Respectă GDPR: notă clară lângă formularul jocului, fără urmărire terță parte, fără cookie-uri de marketing.
+
+## 7. Cod
+- TypeScript strict, fără `any`. Server Actions în fișiere `"use server"`. Importuri cu `@/…`.
+- Reutilizează componentele din `src/components/krissdent/`. Nu rescrie ce există.
+- Înainte de a scrie cod Next.js, verifică ghidurile din `node_modules/next/dist/docs/` (versiune nouă, API-uri schimbate; vezi `AGENTS.md`).
+- Teste: `npm test` (tsx --test). Orice regulă nouă de joc/autorizare vine cu test.
+- Verificare înainte de commit: `npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`.
+- Mesaje de commit scurte, în română sau engleză, o schimbare logică per commit.

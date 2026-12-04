@@ -1,0 +1,432 @@
+// Access-control and venue-scoped menu schema for one portable hospitality deployment.
+// The menu migration adds Product and Price. It does not change accounts, sessions, or audit rows.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/database/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccessScope {
+  PLATFORM
+  VENUE
+}
+
+model Venue {
+  id          String       @id @default(cuid())
+  slug        String       @unique @db.VarChar(80)
+  name        String       @db.VarChar(160)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  invitations Invitation[]
+  auditLogs   AuditLog[]
+  products    Product[]
+  prices      Price[]
+  events      Event[]
+  galleryPhotos GalleryPhoto[]
+  breweryStoryPhotos BreweryStoryPhoto[]
+  menuCategoryCovers MenuCategoryCover[]
+  videos        VenueVideo[]
+  waiterCalls   WaiterCall[]
+  diningTables  DiningTable[]
+  wheelPrizes   WheelPrize[]
+  presentation  VenuePresentation?
+  contact       VenueContact?
+  toothAttempts ToothAttempt[]
+  toothSetting  ToothSetting?
+}
+
+model User {
+  id              String       @id @default(cuid())
+  email           String       @unique @db.VarChar(320)
+  name            String?      @db.VarChar(120)
+  passwordHash       String?  @db.VarChar(512)
+  mustChangePassword Boolean   @default(false)
+  platformRoleKey    String?   @db.VarChar(32)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  platformRole    Role?        @relation("PlatformRole", fields: [platformRoleKey], references: [key], onDelete: Restrict, onUpdate: Cascade)
+  memberships     Membership[]
+  sessions        Session[]
+  invitationsSent Invitation[] @relation("InvitationSender")
+  auditLogs       AuditLog[]   @relation("AuditActor")
+  acknowledgedCalls WaiterCall[] @relation("WaiterCallAcknowledgement")
+  passwordResets  PasswordReset[]
+
+  @@index([platformRoleKey])
+}
+
+model Role {
+  key           String           @id @db.VarChar(32)
+  scope         AccessScope
+  name          String           @db.VarChar(80)
+  permissions   RolePermission[]
+  memberships   Membership[]
+  invitations   Invitation[]
+  platformUsers User[]           @relation("PlatformRole")
+}
+
+model Permission {
+  key         String           @id @db.VarChar(64)
+  description String           @db.VarChar(240)
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleKey       String     @db.VarChar(32)
+  permissionKey String     @db.VarChar(64)
+  role          Role       @relation(fields: [roleKey], references: [key], onDelete: Cascade, onUpdate: Cascade)
+  permission    Permission @relation(fields: [permissionKey], references: [key], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([roleKey, permissionKey])
+}
+
+model Membership {
+  id             String                 @id @default(cuid())
+  userId         String
+  venueId        String
+  roleKey        String                 @db.VarChar(32)
+  canManageStaff Boolean                @default(false)
+  active         Boolean                @default(true)
+  revokedAt      DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  venue          Venue                  @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  role           Role                   @relation(fields: [roleKey], references: [key], onDelete: Restrict, onUpdate: Cascade)
+  tables         StaffTableAssignment[]
+
+  @@unique([userId, venueId])
+  @@index([venueId, roleKey])
+}
+
+model StaffTableAssignment {
+  id           String     @id @default(cuid())
+  membershipId String
+  tableLabel   String     @db.VarChar(40)
+  createdAt    DateTime   @default(now())
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([membershipId, tableLabel])
+}
+
+model Invitation {
+  id             String    @id @default(cuid())
+  email          String    @db.VarChar(320)
+  venueId        String?
+  roleKey        String    @db.VarChar(32)
+  canManageStaff Boolean   @default(false)
+  tokenHash      String    @unique @db.Char(64)
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  invitedById    String
+  createdAt      DateTime  @default(now())
+  venue          Venue?    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  role           Role      @relation(fields: [roleKey], references: [key], onDelete: Restrict, onUpdate: Cascade)
+  invitedBy      User      @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([email, venueId])
+  @@index([venueId])
+  @@index([invitedById])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique @db.Char(64)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.Char(64)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  venueId    String?
+  action     String   @db.VarChar(80)
+  entityType String   @db.VarChar(80)
+  entityId   String?  @db.VarChar(120)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  venue      Venue?   @relation(fields: [venueId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([venueId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
+}
+
+model Product {
+  id               String   @id @default(cuid())
+  venueId          String
+  catalogProductId String   @db.VarChar(80)
+  type             String   @db.VarChar(16)
+  sortOrder        Int
+  catalogOrder     Int
+  groupId          String   @db.VarChar(80)
+  groupName        Json
+  groupSortOrder   Int
+  sectionId        String   @db.VarChar(80)
+  sectionName      Json
+  sectionSortOrder Int
+  name             Json
+  description      Json
+  ingredients      Json?
+  quantity         Json?
+  allergens        Json?
+  alcoholByVolume  Json?
+  images           Json
+  videos           Json
+  sourcePages      Json
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  venue            Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  price            Price?
+
+  @@unique([venueId, catalogProductId])
+  @@index([venueId, sectionId])
+  @@index([venueId, catalogOrder])
+}
+
+model Price {
+  id             String    @id @default(cuid())
+  venueId        String
+  productId      String    @unique
+  amount         Decimal?  @db.Decimal(10, 2)
+  currency       String    @default("Lei") @db.VarChar(16)
+  original       String?   @db.VarChar(40)
+  priceUpdatedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  venue          Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  product        Product   @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([venueId, productId])
+  @@index([venueId])
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  venueId     String
+  title       Json
+  description Json
+  location    Json
+  eventDate   String    @db.VarChar(10)
+  eventTime   String    @db.VarChar(5)
+  coverSrc    String?   @db.VarChar(240)
+  coverWidth  Int?
+  coverHeight Int?
+  coverAlt    Json
+  bookingUrl  String?   @db.VarChar(500)
+  status      String    @default("draft") @db.VarChar(16)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  venue       Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([venueId, status])
+  @@index([venueId, eventDate])
+}
+
+model GalleryPhoto {
+  id          String   @id @default(cuid())
+  venueId     String
+  title       Json
+  caption     Json
+  imageSrc    String   @db.VarChar(240)
+  imageWidth  Int
+  imageHeight Int
+  sortOrder   Int
+  status      String   @default("draft") @db.VarChar(16)
+  cover       Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  venue       Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([venueId, status])
+  @@index([venueId, sortOrder])
+}
+
+model BreweryStoryPhoto {
+  id          String   @id @default(cuid())
+  venueId     String
+  title       Json
+  caption     Json
+  imageSrc    String   @db.VarChar(240)
+  imageWidth  Int
+  imageHeight Int
+  sortOrder   Int
+  status      String   @default("draft") @db.VarChar(16)
+  cover       Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  venue       Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([venueId, status])
+  @@index([venueId, sortOrder])
+}
+
+model MenuCategoryCover {
+  id             String   @id @default(cuid())
+  venueId        String
+  categoryKey    String   @db.VarChar(40)
+  imageSrc       String   @db.VarChar(240)
+  imageWidth     Int
+  imageHeight    Int
+  objectPosition String   @default("center") @db.VarChar(40)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  venue          Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([venueId, categoryKey])
+}
+
+model VenueVideo {
+  id          String   @id @default(cuid())
+  venueId     String
+  title       Json
+  description Json
+  sourceKind  String   @db.VarChar(16)
+  videoSrc    String   @db.VarChar(240)
+  videoWidth  Int
+  videoHeight Int
+  coverSrc    String?  @db.VarChar(240)
+  coverWidth  Int?
+  coverHeight Int?
+  sortOrder   Int
+  status      String   @default("draft") @db.VarChar(16)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  venue       Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([venueId, status])
+  @@index([venueId, sortOrder])
+}
+
+model DiningTable {
+  id          String       @id @default(cuid())
+  venueId     String
+  label       String       @db.VarChar(40)
+  publicToken String       @unique @db.VarChar(64)
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  venue       Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  calls       WaiterCall[]
+
+  @@unique([venueId, label])
+  @@index([venueId, active])
+}
+
+model WaiterCall {
+  id               String       @id @default(cuid())
+  venueId          String
+  tableId          String?
+  tableLabel       String       @db.VarChar(40)
+  status           String       @default("pending") @db.VarChar(16)
+  requestedAt      DateTime     @default(now())
+  acknowledgedAt   DateTime?
+  acknowledgedById String?
+  venue            Venue        @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  table            DiningTable? @relation(fields: [tableId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  acknowledgedBy   User?        @relation("WaiterCallAcknowledgement", fields: [acknowledgedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([venueId, status, requestedAt])
+  @@index([tableId, status])
+}
+
+model WheelPrize {
+  id           String    @id @default(cuid())
+  venueId      String
+  kind         String    @db.VarChar(16)
+  name         Json
+  description  Json
+  venueNote    Json     @default("{}")
+  redemptionTerms Json  @default("{}")
+  quantity     Int
+  weight       Int       @default(1)
+  validFrom    DateTime?
+  validUntil   DateTime?
+  active       Boolean   @default(false)
+  imageSrc     String?   @db.VarChar(180)
+  imageWidth   Int?
+  imageHeight  Int?
+  sortOrder    Int       @default(0)
+  replacedById String?
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  venue        Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([venueId, kind, archivedAt])
+  @@index([venueId, sortOrder])
+}
+
+model VenueContact {
+  id           String   @id @default(cuid())
+  venueId      String   @unique
+  phone        String?  @db.VarChar(40)
+  address      String?  @db.VarChar(240)
+  openingHours Json     @default("{}")
+  facebookUrl  String?  @db.VarChar(500)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  venue        Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+}
+
+model VenuePresentation {
+  id          String   @id @default(cuid())
+  venueId     String   @unique
+  publicToken String   @unique @db.VarChar(64)
+  createdAt   DateTime @default(now())
+  venue       Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+}
+
+/// One draw of "Gura Zânei Măseluță". Only a hash of the email/phone is stored (never the raw value).
+/// The unique key enforces one attempt per contact per clinic day, even under concurrent requests.
+model ToothAttempt {
+  id         String    @id @default(cuid())
+  venueId    String
+  contactKey String    @db.VarChar(64)
+  dayKey     String    @db.VarChar(10)
+  toothIndex Int
+  outcome    String    @db.VarChar(8)
+  prizeId    String?
+  claimCode  String?   @unique @db.VarChar(16)
+  claimedAt  DateTime?
+  claimedById String?  @db.VarChar(40)
+  createdAt  DateTime  @default(now())
+  venue      Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([venueId, contactKey, dayKey])
+  @@index([venueId, createdAt])
+  @@index([prizeId])
+}
+
+/// Admin-editable overall win chance of "Gura Zânei Măseluță", in basis points (0–10000). No row = default 30%.
+model ToothSetting {
+  id        String   @id @default(cuid())
+  venueId   String   @unique
+  winBps    Int      @default(3000)
+  updatedAt DateTime @updatedAt
+  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+}
